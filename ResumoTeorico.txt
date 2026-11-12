@@ -1,0 +1,120 @@
+================================================================================
+RELATÓRIO TÉCNICO: PIPELINE DE PRÉ-PROCESSAMENTO E ENGENHARIA DE ATRIBUTOS
+Projeto TCC: Análise Preditiva e Machine Learning com Microdados do ENEM (2019-2025)
+================================================================================
+
+Este documento descreve a fundamentação teórica e o funcionamento prático de 
+cada etapa do pipeline multianual de tratamento de dados desenvolvido em Python 
+para o projeto.
+
+
+--------------------------------------------------------------------------------
+1. CARREGAMENTO DINÂMICO E LIMPEZA INICIAL DOS DADOS (MULTIANUAL)
+--------------------------------------------------------------------------------
+- Função no código: `carregar_dados_completos(ano)`
+- Fundamentação Teórica: 
+  Os microdados oficiais do INEP (ENEM) abrangem múltiplos anos (2019 a 2025) e 
+  contêm centenas de colunas irrelevantes para modelos preditivos 
+  socioeconômicos (como códigos internos de municípios de prova, números de 
+  inscrição, gabaritos detalhados e respostas brutas por questão). 
+  Nesta etapa, a função recebe o ano como parâmetro, constrói dinamicamente o 
+  caminho do arquivo correspondente na pasta de dados, realiza a leitura 
+  otimizada via `pandas` com caminhos seguros (`pathlib`) e executa a remoção 
+  imediata de variáveis de alta dimensionalidade, otimizando o consumo de RAM 
+  e reduzindo o ruído informacional.
+
+
+--------------------------------------------------------------------------------
+2. ENGENHARIA TEMPORAL: ADIÇÃO DA VARIÁVEL DE ANO DO EXAME
+--------------------------------------------------------------------------------
+- Função no código: `adicionar_coluna_ano(df, ano)`
+- Fundamentação Teórica:
+  Ao consolidar dados de múltiplos anos, torna-se essencial registrar a 
+  temporalidade dos registros para permitir que o modelo ou análises futuras 
+  capturem variações contextuais macroeconômicas ou estruturais entre as 
+  edições do exame. A função injeta explicitamente uma coluna indicativa do ano 
+  de referência em cada subconjunto antes da fusão final.
+
+
+--------------------------------------------------------------------------------
+3. TRANSFORMAÇÃO DE VARIÁVEIS SOCIOECONÔMICAS (AGRUPAMENTO)
+--------------------------------------------------------------------------------
+- Funções no código: `ajustar_escolaridade_pais()` e `ajustar_renda_familia()`
+- Fundamentação Teórica: 
+  Questionários socioeconômicos frequentemente utilizam escalas brutas muito 
+  fragmentadas (letras de 'A' a 'H' ou 'Q'). O agrupamento semântico permite 
+  reunir categorias com significados equivalentes (por exemplo, diferentes 
+  níveis de ensino fundamental incompleto em uma única classe consolidada). 
+  Isso reduz a esparsidade dos dados, melhora a generalização do algoritmo e 
+  torna a representação tabular mais coerente conceitualmente.
+
+
+--------------------------------------------------------------------------------
+4. CODIFICAÇÃO GLOBAL DE VARIÁVEIS NOMINAIS (LABEL ENCODER GLOBAL)
+--------------------------------------------------------------------------------
+- Função no código: `aplicar_label_encoder_global()`
+- Conceito Teórico:
+  Algoritmos de Machine Learning operam estritamente com operações matemáticas 
+  e vetores numéricos. O `LabelEncoder` converte variáveis categóricas nominais 
+  (sem hierarquia inerente, como o sexo ou UF) em inteiros sequenciais. 
+  Para garantir consistência estricta entre 2019 e 2025 (exigência metodológica 
+  para evitar divergências no aprendizado), implementou-se um mecanismo de 
+  persistência via `joblib`: o encoder é ajustado (*fit*) com base no primeiro 
+  ano processado, salvo na pasta de modelos, e carregado nas execuções 
+  seguintes para assegurar que os mesmos rótulos recebam sempre idênticos 
+  valores numéricos em todos os anos da base consolidada.
+
+
+--------------------------------------------------------------------------------
+5. CODIFICAÇÃO GLOBAL DE VARIÁVEIS ORDINAIS (ORDINAL ENCODER GLOBAL)
+--------------------------------------------------------------------------------
+- Função no código: `aplicar_ordinal_encoder_global()`
+- Conceito Teórico:
+  Variáveis ordinais possuem uma hierarquia ou ordem natural intrínseca (como 
+  escolaridade e faixas de renda). O `OrdinalEncoder` global mapeia essas 
+  categorias preservando a progressão matemática de ordem. Assim como no 
+  processo nominal, os mapeamentos ordinais são serializados e reutilizados de 
+  forma centralizada em todo o horizonte multianual (2019–2025), garantindo 
+  harmonia estrutural.
+
+
+--------------------------------------------------------------------------------
+6. ENGENHARIA DE ATRIBUTOS: MÉDIA DE DESEMPENHO E REMOÇÃO DE NOTAS
+--------------------------------------------------------------------------------
+- Função no código: `processar_media_e_remover_notas()`
+- Fundamentação Teórica:
+  Na etapa de engenharia de atributos, criamos novas variáveis derivadas para 
+  representar o desempenho cognitivo do estudante em um único indicador 
+  contínuo (média das provas). Utiliza-se otimização de tipo (`float32`) para 
+  evitar estouro de memória RAM ao processar milhões de linhas (como em 2025). 
+  Em seguida, as notas individuais são removidas para evitar vazamento de dados 
+  (*data leakage*), mantendo o escopo preditivo focado estritamente no perfil 
+  socioeconômico e demográfico.
+
+
+--------------------------------------------------------------------------------
+7. ESTATÍSTICA DESCRITIVA: O QUARTIL SUPERIOR E A CRIAÇÃO DO ALVO (TARGET)
+--------------------------------------------------------------------------------
+- Função no código: `criar_coluna_classe()`
+- Conceito Teórico:
+  * O **Quartil (Q3 ou percentil 75)** é uma medida separatista de estatística 
+    descritiva que divide uma amostra ordenada em quatro partes iguais, indicando 
+    o limiar em que 75% dos indivíduos possuem valores inferiores ou iguais a ele.
+  * No contexto de classificação binária supervisionada, utilizou-se este 
+    limiar para binarizar o alvo: alunos com desempenho acima do quartil 
+    superior recebem a classe `1` (desempenho de destaque), enquanto os demais 
+    recebem a classe `0`.
+
+
+--------------------------------------------------------------------------------
+8. SEPARAÇÃO E CONSOLIDAÇÃO MULTIANUAL FINAL (X, Y E CSV CONSOLIDADO)
+--------------------------------------------------------------------------------
+- Funções no código: `separar_features_e_target()` e lógica de agregação do `main.py`
+- Fundamentação Teórica:
+  A etapa final separa a matriz de variáveis preditoras (`X`) do vetor alvo 
+  (`y`) ano a ano. Em seguida, os conjuntos de todos os anos (2019 a 2025) são 
+  concatenados em um grande bloco unificado de dados tabulares limpos, gerando 
+  os arquivos consolidados finais em formato CSV (`X_enem_2019_2025.csv` e 
+  `y_enem_2019_2025.csv`), totalmente preparados para as etapas subsequentes de 
+  treinamento dos algoritmos de Machine Learning.
+================================================================================

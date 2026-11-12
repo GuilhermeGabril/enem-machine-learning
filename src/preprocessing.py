@@ -3,14 +3,20 @@ from pathlib import Path
 import numpy as np
 from sklearn.preprocessing import LabelEncoder
 from sklearn.preprocessing import OrdinalEncoder
+import joblib
+
+# Definindo caminhos base
+BASE_DIR = Path(__file__).resolve().parent.parent
+ENCODERS_DIR = BASE_DIR / "encoders"
+ENCODERS_DIR.mkdir(parents=True, exist_ok=True) # Garante que a pasta existe
 
 
-def carregar_dados_completos(caminho_relativo="DADOS/MICRODADOS_ENEM_2020.csv"):
+def carregar_dados_completos(ano=2020):
     
     # Função 1: Carrega o arquivo CSV completo do ENEM e remove colunas desnecessárias.
 
     BASE_DIR = Path(__file__).resolve().parent.parent
-    DATA_PATH = BASE_DIR / caminho_relativo
+    DATA_PATH = BASE_DIR / "DADOS" / f"MICRODADOS_ENEM_{ano}.csv"
 
     print(f"Lendo o arquivo em: {DATA_PATH}")
     print("Isso pode levar alguns segundos devido ao tamanho do arquivo do ENEM...")
@@ -39,10 +45,18 @@ def carregar_dados_completos(caminho_relativo="DADOS/MICRODADOS_ENEM_2020.csv"):
     df = df.drop(columns=labels_to_remove, errors='ignore')
     return df
 
+def adicionar_coluna_ano(df, ano):
+    
+    # Função 2: Adiciona uma coluna indicando o ano de referência do ENEM para aquele registro.
+   
+    df['ANO_ENEM'] = ano
+    print(f"Coluna 'ANO_ENEM' adicionada com o valor: {ano}")
+    return df
+
 
 def ajustar_escolaridade_pais(df):
     
-    # Função 2: Ajusta e agrupa as colunas Q001 (Pai) e Q002 (Mãe).
+    # Função 3: Ajusta e agrupa as colunas Q001 (Pai) e Q002 (Mãe).
     
     # --- Ajustando Q001 (Escolaridade do Pai) ---
     if 'Q001' in df.columns:
@@ -74,7 +88,7 @@ def ajustar_escolaridade_pais(df):
 
 def ajustar_renda_familia(df):
    
-    # Função 3: Ajusta e agrupa a coluna Q006 (Rendimento da família).
+    # Função 4: Ajusta e agrupa a coluna Q006 (Rendimento da família).
    
     if 'Q006' in df.columns:
         conditions_Q006 = [
@@ -91,9 +105,9 @@ def ajustar_renda_familia(df):
     return df
 
 
-def aplicar_label_encoder(df):
-    
-    # Função 4: Aplica o LabelEncoder nas colunas categóricas especificadas.
+def aplicar_label_encoder_global(df):
+
+    # Função 5: Aplica o LabelEncoder garantindo o mesmo mapeamento entre os anos. Se o encoder não existir na pasta 'encoders/', ele é criado com base no ano atual  e salvo. Se já existir, ele é carregado para manter o padrão.
 
     colunas_para_codificar = [
         'TP_SEXO', 
@@ -101,60 +115,79 @@ def aplicar_label_encoder(df):
         'SG_UF_PROVA', 
         'Q018', 
         'Q020', 
-        'Q021', 
-        'Q023', 
+        'Q021',
+        'Q023',
         'Q025'
     ]
     
-    le = LabelEncoder()
+    encoder_path = ENCODERS_DIR / "label_encoders.joblib"
+    
+    # Dicionário para armazenar os encoders por coluna
+    encoders_dict = {}
+    
+    if encoder_path.exists():
+        # Carrega os encoders já salvos de anos anteriores
+        encoders_dict = joblib.load(encoder_path)
     
     for coluna in colunas_para_codificar:
         if coluna in df.columns:
-            df[coluna] = df[coluna].fillna('NA')
-            df[coluna] = le.fit_transform(df[coluna].astype(str))
-            print(f"Coluna codificada com sucesso: {coluna}")
-        else:
-            print(f"Aviso: A coluna {coluna} não foi encontrada no DataFrame.")
+            df[coluna] = df[coluna].fillna('NA').astype(str)
             
+            if coluna not in encoders_dict:
+                # Se for a primeira vez (ex: rodando 2020), cria e treina o encoder
+                le = LabelEncoder()
+                df[coluna] = le.fit_transform(df[coluna])
+                encoders_dict[coluna] = le
+            else:
+                # Para os próximos anos (ex: 2019, 2021...), usa o encoder treinado anteriormente
+                le = encoders_dict[coluna]
+                # Tratamento para categorias novas que não existiam no ano base
+                df[coluna] = df[coluna].map(lambda s: s if s in le.classes_ else 'NA')
+                if 'NA' not in le.classes_:
+                    # Garante que 'NA' exista nas classes se necessário, ou trata via transform seguro
+                    classes_extras = list(le.classes_) + ['NA']
+                    le.classes_ = np.array(classes_extras)
+                df[coluna] = le.transform(df[coluna])
+                
+    # Salva o dicionário atualizado de volta na pasta encoders/
+    joblib.dump(encoders_dict, encoder_path)
+    print("LabelEncoder global aplicado e sincronizado com sucesso!")
+    
     return df
 
 
+def aplicar_ordinal_encoder_global(df):
 
-def aplicar_ordinal_encoder(df):
+    #Função 6: Aplica o OrdinalEncoder garantindo o mesmo mapeamento global entre os anos.
     
-    # Função 5: Aplica o OrdinalEncoder nas variáveis socioeconômicas ordenadas do ENEM.
-    
-    # Lista exata das colunas ordenadas solicitadas
     colunas_ordinais = [
         'Q001', 'Q002', 'Q003', 'Q004', 
         'Q006', 'Q007', 'Q008', 'Q009', 'Q010', 'Q011', 'Q012', 'Q013', 'Q014', 'Q015', 'Q016', 'Q017', 
-        'Q019', 
-        'Q022', 
-        'Q024'
+        'Q019', 'Q022', 'Q024'
     ]
     
-    # Filtramos apenas as colunas que realmente existem no DataFrame para evitar erros
     colunas_presentes = [col for col in colunas_ordinais if col in df.columns]
+    encoder_path = ENCODERS_DIR / "ordinal_encoder.joblib"
     
     if colunas_presentes:
-        # Preenche valores nulos antes de codificar
-        df[colunas_presentes] = df[colunas_presentes].fillna('NA')
+        df[colunas_presentes] = df[colunas_presentes].fillna('NA').astype(str)
         
-        # Instancia o OrdinalEncoder
-        oe = OrdinalEncoder()
-        
-        # Aplica a codificação ordinal em bloco nas colunas
-        df[colunas_presentes] = oe.fit_transform(df[colunas_presentes].astype(str))
-        print("OrdinalEncoder aplicado com sucesso nas variáveis!")
-    else:
-        print("Aviso: Nenhuma das colunas ordinais especificada foi encontrada no DataFrame.")
+        if encoder_path.exists():
+            oe = joblib.load(encoder_path)
+            df[colunas_presentes] = oe.transform(df[colunas_presentes])
+        else:
+            oe = OrdinalEncoder(handle_unknown='use_encoded_value', unknown_value=-1)
+            df[colunas_presentes] = oe.fit_transform(df[colunas_presentes])
+            joblib.dump(oe, encoder_path)
+            
+        print("OrdinalEncoder global aplicado e sincronizado com sucesso!")
         
     return df
 
 
 def processar_media_e_remover_notas(df):
     
-    #Função 6: Cria a coluna 'Nota' com a média das provas oficiais do ENEM e remove as colunas de notas individuais originais.
+    #Função 7: Cria a coluna 'Nota' com a média das provas oficiais do ENEM e remove as colunas de notas individuais originais.
     
     colunas_notas = [
         'NU_NOTA_CN', 
@@ -168,12 +201,15 @@ def processar_media_e_remover_notas(df):
     
     if colunas_presentes:
         # 1. Cria a nova coluna 'Nota' com a média linha a linha
-        df['Nota'] = df[colunas_presentes].mean(axis=1)
+        # Força conversão para float32 para evitar estouro de memória em bases gigantes
+        df[colunas_presentes] = df[colunas_presentes].astype('float32')
+        df['Nota'] = df[colunas_presentes].mean(axis=1).astype('float32')
         print("Coluna 'Nota' criada com sucesso!")
         
         # 2. Exclui as colunas de notas individuais que foram usadas na média
         df = df.drop(columns=colunas_presentes, errors='ignore')
         print("Colunas de notas individuais removidas com sucesso!")
+
     else:
         print("Aviso: Nenhuma coluna de nota foi encontrada para o cálculo.")
     
@@ -182,7 +218,7 @@ def processar_media_e_remover_notas(df):
 
 def criar_coluna_classe(df):
     
-    # Função 7:Calcula o quartil superior (75%) da coluna 'Nota' e cria a coluna 'Classe':  1 para desempenho bom (Nota > qs) e 0 para desempenho ruim (Nota <= qs)
+    # Função 8:Calcula o quartil superior (75%) da coluna 'Nota' e cria a coluna 'Classe':  1 para desempenho bom (Nota > qs) e 0 para desempenho ruim (Nota <= qs)
 
 
     
@@ -204,7 +240,7 @@ def criar_coluna_classe(df):
 
 
 def separar_features_e_target(df):
-    # Função 8: Separa o DataFrame em X (features) e y (target).
+    # Função 9: Separa o DataFrame em X (features) e y (target).
 
     # 1. Excluir a coluna Nota
     if 'Nota' in df.columns:

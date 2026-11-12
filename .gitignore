@@ -1,4 +1,6 @@
 # Dados e arquivos grandes (evita erro de limite no GitHub)
+encoders/
+DICIONÁRIO/
 DADOS/
 INPUTS/
 *.csv
