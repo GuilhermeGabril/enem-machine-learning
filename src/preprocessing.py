@@ -4,11 +4,43 @@ import numpy as np
 from sklearn.preprocessing import LabelEncoder
 from sklearn.preprocessing import OrdinalEncoder
 import joblib
+import gc
 
 # Definindo caminhos base
 BASE_DIR = Path(__file__).resolve().parent.parent
 ENCODERS_DIR = BASE_DIR / "encoders"
+DADOS_DIR = BASE_DIR / "DADOS"
 ENCODERS_DIR.mkdir(parents=True, exist_ok=True) # Garante que a pasta existe
+
+MAPA_TP_ESCOLA = {
+    1: "Não respondeu",
+    2: "Pública",
+    3: "Privada",
+}
+
+MAPA_TP_COR_RACA = {
+    0: "Não declarado",
+    1: "Branca",
+    2: "Preta",
+    3: "Parda",
+    4: "Amarela",
+    5: "Indígena",
+    6: "Não dispõe da informação",
+}
+
+COLUNAS_EDA_INTERESSE = [
+    "ANO_ENEM",
+    "Nota",
+    "Classe",
+    "Q006",
+    "TP_ESCOLA",
+    "TP_COR_RACA",
+    "TP_SEXO",
+    "Q001",
+    "Q002",
+    "Q024",
+    "Q025",
+]
 
 
 def carregar_dados_completos(ano=2020):
@@ -237,6 +269,50 @@ def criar_coluna_classe(df):
         print("Aviso: A coluna 'Nota' não foi encontrada para calcular o quartil.")
         
     return df
+
+def extrair_recorte_eda(df, ano):
+    """
+    Função 9: Extrai uma versão enxuta e legível para a análise exploratória (2019–2025),
+    preservando ANO_ENEM, Nota, Classe e as variáveis de perfil com rótulos claros.
+    """
+    colunas_disponiveis = [c for c in COLUNAS_EDA_INTERESSE if c in df.columns]
+    df_eda = df[colunas_disponiveis].copy()
+
+    if "ANO_ENEM" not in df_eda.columns:
+        df_eda["ANO_ENEM"] = ano
+
+    if "TP_ESCOLA" in df_eda.columns and pd.api.types.is_numeric_dtype(df_eda["TP_ESCOLA"]):
+        df_eda["TP_ESCOLA"] = df_eda["TP_ESCOLA"].round().map(MAPA_TP_ESCOLA).fillna("Outro/Não informado")
+
+    if "TP_COR_RACA" in df_eda.columns and pd.api.types.is_numeric_dtype(df_eda["TP_COR_RACA"]):
+        df_eda["TP_COR_RACA"] = df_eda["TP_COR_RACA"].round().map(MAPA_TP_COR_RACA).fillna("Outro/Não informado")
+
+    return df_eda
+
+
+def consolidar_base_eda(lista_df_eda, anos=range(2019, 2026)):
+    """
+    Função 10: Consolida os recortes anuais da EDA (2019–2025) em uma base única CSV
+    evitando cópias extras de memória RAM.
+    """
+    if not lista_df_eda:
+        print("[AVISO] Nenhum recorte de EDA disponível para consolidar.")
+        return None
+
+    print("\nConcatenando recorte da base de EDA (2019–2025)...")
+    df_eda_final = pd.concat(lista_df_eda, ignore_index=True)
+
+    # Libera a lista intermediária da memória
+    lista_df_eda.clear()
+    gc.collect()
+
+    caminho_eda = DADOS_DIR / "base_eda_enem_2019_2025.csv"
+    df_eda_final.to_csv(caminho_eda, index=False, sep=";", encoding="utf-8")
+    print(f"Base única de EDA salva em: {caminho_eda} | Dimensões: {df_eda_final.shape}")
+
+    del df_eda_final
+    gc.collect()
+    return None
 
 
 def separar_features_e_target(df):

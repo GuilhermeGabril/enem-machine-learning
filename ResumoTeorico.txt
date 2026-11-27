@@ -57,7 +57,7 @@ para o projeto.
   Algoritmos de Machine Learning operam estritamente com operações matemáticas 
   e vetores numéricos. O `LabelEncoder` converte variáveis categóricas nominais 
   (sem hierarquia inerente, como o sexo ou UF) em inteiros sequenciais. 
-  Para garantir consistência estricta entre 2019 e 2025 (exigência metodológica 
+  Para garantir consistência estrita entre 2019 e 2025 (exigência metodológica 
   para evitar divergências no aprendizado), implementou-se um mecanismo de 
   persistência via `joblib`: o encoder é ajustado (*fit*) com base no primeiro 
   ano processado, salvo na pasta de modelos, e carregado nas execuções 
@@ -97,17 +97,32 @@ para o projeto.
 --------------------------------------------------------------------------------
 - Função no código: `criar_coluna_classe()`
 - Conceito Teórico:
-  * O **Quartil (Q3 ou percentil 75)** é uma medida separatista de estatística 
+  - O **Quartil (Q3 ou percentil 75)** é uma medida separatista de estatística 
     descritiva que divide uma amostra ordenada em quatro partes iguais, indicando 
     o limiar em que 75% dos indivíduos possuem valores inferiores ou iguais a ele.
-  * No contexto de classificação binária supervisionada, utilizou-se este 
+  - No contexto de classificação binária supervisionada, utilizou-se este 
     limiar para binarizar o alvo: alunos com desempenho acima do quartil 
     superior recebem a classe `1` (desempenho de destaque), enquanto os demais 
     recebem a classe `0`.
 
 
 --------------------------------------------------------------------------------
-8. SEPARAÇÃO E CONSOLIDAÇÃO MULTIANUAL FINAL (X, Y E CSV CONSOLIDADO)
+8. EXTRAÇÃO E CONSOLIDAÇÃO DA BASE ÚNICA DE ANÁLISE EXPLORATÓRIA (EDA)
+--------------------------------------------------------------------------------
+- Funções no código: `extrair_recorte_eda()` e `consolidar_base_eda()`
+- Fundamentação Teórica:
+  Antes da modelagem preditiva, a análise exploratória temporal (2019–2025) 
+  demanda uma visão unificada do perfil dos participantes e do desempenho ao 
+  longo dos anos. A extração reúne `ANO_ENEM`, `Nota`, `Classe` e variáveis 
+  socioeconômicas/demográficas (com mapeamento legível de categorias como 
+  tipo de escola e raça/cor quando aplicável). Na consolidação, os recortes 
+  anuais são concatenados e salvos em `base_eda_enem_2019_2025.csv` com 
+  liberação explícita de memória (`gc.collect()`) e sem cópias redundantes, 
+  evitando estouro de RAM em bases de dezenas de milhões de registros.
+
+
+--------------------------------------------------------------------------------
+9. SEPARAÇÃO E CONSOLIDAÇÃO MULTIANUAL FINAL (X, Y E CSV CONSOLIDADO)
 --------------------------------------------------------------------------------
 - Funções no código: `separar_features_e_target()` e lógica de agregação do `main.py`
 - Fundamentação Teórica:
@@ -116,5 +131,5 @@ para o projeto.
   concatenados em um grande bloco unificado de dados tabulares limpos, gerando 
   os arquivos consolidados finais em formato CSV (`X_enem_2019_2025.csv` e 
   `y_enem_2019_2025.csv`), totalmente preparados para as etapas subsequentes de 
-  treinamento dos algoritmos de Machine Learning.
+  análise exploratória e treinamento dos algoritmos de Machine Learning.
 ================================================================================
