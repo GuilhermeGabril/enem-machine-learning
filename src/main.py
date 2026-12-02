@@ -1,5 +1,15 @@
 import pandas as pd
 from pathlib import Path
+
+from eda import plotar_media_nota_por_renda_anual
+
+from plot_escolaridade_nota import plotar_media_nota_por_escolaridade_pais
+from plot_renda_nota import plotar_media_nota_por_renda_anual
+from plot_raca_cor_nota import plotar_media_nota_por_raca_cor_anual
+from plot_sexo_nota import plotar_media_nota_por_sexo_anual
+from plot_escola_nota import plotar_media_nota_por_escola_anual
+from plot_acesso_digital_nota import plotar_media_nota_por_acesso_digital
+
 from preprocessing import (
     carregar_dados_completos,
     ajustar_escolaridade_pais,
@@ -105,6 +115,7 @@ def executar_preprocessing():
 
 
 def main(forcar_reprocessamento=False):
+    anos = range(2019, 2026)
     caminho_X = DADOS_DIR / "X_enem_2019_2025.csv"
     caminho_y = DADOS_DIR / "y_enem_2019_2025.csv"
     caminho_eda = DADOS_DIR / "base_eda_enem_2019_2025.csv"
@@ -115,10 +126,24 @@ def main(forcar_reprocessamento=False):
     else:
         print(">>> Dados pré-processados já encontrados! Pulando etapa de ETL...")
 
+
+    # Carrega a base de EDA uma única vez para gerar os gráficos da análise exploratória
+    if caminho_eda.exists():
+        df_eda = pd.read_csv(caminho_eda, sep=";", encoding="utf-8", low_memory=False)
+        plotar_media_nota_por_renda_anual(df_eda=df_eda, anos=anos)
+        plotar_media_nota_por_escolaridade_pais(df_eda=df_eda, anos=anos, coluna_parente="Q001")
+        plotar_media_nota_por_escolaridade_pais(df_eda=df_eda, anos=anos, coluna_parente="Q002")
+        plotar_media_nota_por_raca_cor_anual(df_eda=df_eda, anos=anos)
+        plotar_media_nota_por_sexo_anual(df_eda=df_eda, anos=anos)
+        plotar_media_nota_por_escola_anual(df_eda=df_eda, anos=anos)
+        plotar_media_nota_por_acesso_digital(df_eda=df_eda, anos=anos, tipo_recurso="internet")
+        plotar_media_nota_por_acesso_digital(df_eda=df_eda, anos=anos, tipo_recurso="computador")
+        del df_eda
+
     # Carrega os dados prontos para as próximas etapas
-    X, y = carregar_dados_processados()
+    #X, y = carregar_dados_processados()
 
 
 if __name__ == "__main__":
     # Deixe False após gerar a base_eda_enem_2019_2025.csv; use True se alterar regras no preprocessing.py
-    main(forcar_reprocessamento=True)
+    main(forcar_reprocessamento=False)

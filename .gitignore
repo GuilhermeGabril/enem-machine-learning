@@ -3,6 +3,7 @@ encoders/
 DICIONÁRIO/
 DADOS/
 INPUTS/
+OUTPUTS/
 *.csv
 *.zip
 

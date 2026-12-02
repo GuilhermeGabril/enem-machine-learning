@@ -126,7 +126,7 @@ def ajustar_renda_familia(df):
         conditions_Q006 = [
             df['Q006'].isin(['A', 'B', 'C', 'D']),
             df['Q006'].isin(['E', 'F', 'G', 'H']),
-            df['Q006'].isin(['H', 'I', 'J', 'K', 'L', 'M']),
+            df['Q006'].isin(['I', 'J', 'K', 'L', 'M']),
             df['Q006'].isin(['N', 'O', 'P']),
             df['Q006'] == 'Q'
         ]
