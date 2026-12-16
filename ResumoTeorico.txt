@@ -1,135 +1,380 @@
-================================================================================
-RELATÓRIO TÉCNICO: PIPELINE DE PRÉ-PROCESSAMENTO E ENGENHARIA DE ATRIBUTOS
-Projeto TCC: Análise Preditiva e Machine Learning com Microdados do ENEM (2019-2025)
-================================================================================
+# RELATÓRIO TÉCNICO: PIPELINE DE PRÉ-PROCESSAMENTO E ENGENHARIA DE ATRIBUTOS
 
-Este documento descreve a fundamentação teórica e o funcionamento prático de 
-cada etapa do pipeline multianual de tratamento de dados desenvolvido em Python 
-para o projeto.
+Projeto TCC: Análise Preditiva e Machine Learning com Microdados do ENEM (2020–2025)
 
+Este documento descreve a fundamentação teórica e o funcionamento prático do pipeline de tratamento de dados desenvolvido em Python para o projeto.
 
---------------------------------------------------------------------------------
-1. CARREGAMENTO DINÂMICO E LIMPEZA INICIAL DOS DADOS (MULTIANUAL)
---------------------------------------------------------------------------------
-- Função no código: `carregar_dados_completos(ano)`
-- Fundamentação Teórica: 
-  Os microdados oficiais do INEP (ENEM) abrangem múltiplos anos (2019 a 2025) e 
-  contêm centenas de colunas irrelevantes para modelos preditivos 
-  socioeconômicos (como códigos internos de municípios de prova, números de 
-  inscrição, gabaritos detalhados e respostas brutas por questão). 
-  Nesta etapa, a função recebe o ano como parâmetro, constrói dinamicamente o 
-  caminho do arquivo correspondente na pasta de dados, realiza a leitura 
-  otimizada via `pandas` com caminhos seguros (`pathlib`) e executa a remoção 
-  imediata de variáveis de alta dimensionalidade, otimizando o consumo de RAM 
-  e reduzindo o ruído informacional.
+O processamento atual está dividido em dois fluxos independentes:
 
+- Classificação supervisionada (2020–2023): preparação dos dados para treinamento de algoritmos de Machine Learning, utilizando variáveis socioeconômicas e demográficas para prever o desempenho dos participantes.
+- Covariate Drift – E1 (2020–2025): extração e consolidação de variáveis socioeconômicas e demográficas para investigar mudanças na distribuição do perfil dos participantes ao longo das edições do ENEM.
 
---------------------------------------------------------------------------------
-2. ENGENHARIA TEMPORAL: ADIÇÃO DA VARIÁVEL DE ANO DO EXAME
---------------------------------------------------------------------------------
-- Função no código: `adicionar_coluna_ano(df, ano)`
-- Fundamentação Teórica:
-  Ao consolidar dados de múltiplos anos, torna-se essencial registrar a 
-  temporalidade dos registros para permitir que o modelo ou análises futuras 
-  capturem variações contextuais macroeconômicas ou estruturais entre as 
-  edições do exame. A função injeta explicitamente uma coluna indicativa do ano 
-  de referência em cada subconjunto antes da fusão final.
+---
 
+## 1. CARREGAMENTO DINÂMICO E SEPARAÇÃO DAS BASES ANUAIS
 
---------------------------------------------------------------------------------
-3. TRANSFORMAÇÃO DE VARIÁVEIS SOCIOECONÔMICAS (AGRUPAMENTO)
---------------------------------------------------------------------------------
-- Funções no código: `ajustar_escolaridade_pais()` e `ajustar_renda_familia()`
-- Fundamentação Teórica: 
-  Questionários socioeconômicos frequentemente utilizam escalas brutas muito 
-  fragmentadas (letras de 'A' a 'H' ou 'Q'). O agrupamento semântico permite 
-  reunir categorias com significados equivalentes (por exemplo, diferentes 
-  níveis de ensino fundamental incompleto em uma única classe consolidada). 
-  Isso reduz a esparsidade dos dados, melhora a generalização do algoritmo e 
-  torna a representação tabular mais coerente conceitualmente.
+Funções no código:
+- `carregar_dados_completos(ano)`
+- `carregar_participantes_ano(ano)`
+- `carregar_resultados_ano(ano)`
+- `_ler_csv_inep(caminho)`
 
+Fundamentação Teórica:
 
---------------------------------------------------------------------------------
-4. CODIFICAÇÃO GLOBAL DE VARIÁVEIS NOMINAIS (LABEL ENCODER GLOBAL)
---------------------------------------------------------------------------------
-- Função no código: `aplicar_label_encoder_global()`
-- Conceito Teórico:
-  Algoritmos de Machine Learning operam estritamente com operações matemáticas 
-  e vetores numéricos. O `LabelEncoder` converte variáveis categóricas nominais 
-  (sem hierarquia inerente, como o sexo ou UF) em inteiros sequenciais. 
-  Para garantir consistência estrita entre 2019 e 2025 (exigência metodológica 
-  para evitar divergências no aprendizado), implementou-se um mecanismo de 
-  persistência via `joblib`: o encoder é ajustado (*fit*) com base no primeiro 
-  ano processado, salvo na pasta de modelos, e carregado nas execuções 
-  seguintes para assegurar que os mesmos rótulos recebam sempre idênticos 
-  valores numéricos em todos os anos da base consolidada.
+Os microdados oficiais do INEP apresentam diferenças estruturais entre as edições do ENEM. No período de 2020 a 2023, os dados utilizados pelo projeto estão organizados em uma base única (`MICRODADOS_ENEM_{ano}.csv`).
 
+Já nas edições de 2024 e 2025, os dados estão separados em arquivos distintos, incluindo bases de participantes (`PARTICIPANTES_{ano}.csv`) e resultados (`RESULTADOS_ENEM_{ano}.csv`).
 
---------------------------------------------------------------------------------
-5. CODIFICAÇÃO GLOBAL DE VARIÁVEIS ORDINAIS (ORDINAL ENCODER GLOBAL)
---------------------------------------------------------------------------------
-- Função no código: `aplicar_ordinal_encoder_global()`
-- Conceito Teórico:
-  Variáveis ordinais possuem uma hierarquia ou ordem natural intrínseca (como 
-  escolaridade e faixas de renda). O `OrdinalEncoder` global mapeia essas 
-  categorias preservando a progressão matemática de ordem. Assim como no 
-  processo nominal, os mapeamentos ordinais são serializados e reutilizados de 
-  forma centralizada em todo o horizonte multianual (2019–2025), garantindo 
-  harmonia estrutural.
+Para lidar com essas diferenças, foram desenvolvidas funções específicas de carregamento.
 
+A função `_ler_csv_inep()` centraliza a leitura dos arquivos, utilizando o Pandas e realizando tentativas alternativas de codificação de caracteres (`latin-1`, `utf-8` e `cp1252`), garantindo maior compatibilidade com os arquivos disponibilizados pelo INEP.
 
---------------------------------------------------------------------------------
-6. ENGENHARIA DE ATRIBUTOS: MÉDIA DE DESEMPENHO E REMOÇÃO DE NOTAS
---------------------------------------------------------------------------------
-- Função no código: `processar_media_e_remover_notas()`
-- Fundamentação Teórica:
-  Na etapa de engenharia de atributos, criamos novas variáveis derivadas para 
-  representar o desempenho cognitivo do estudante em um único indicador 
-  contínuo (média das provas). Utiliza-se otimização de tipo (`float32`) para 
-  evitar estouro de memória RAM ao processar milhões de linhas (como em 2025). 
-  Em seguida, as notas individuais são removidas para evitar vazamento de dados 
-  (*data leakage*), mantendo o escopo preditivo focado estritamente no perfil 
-  socioeconômico e demográfico.
+A função `carregar_dados_completos()` também realiza uma limpeza inicial, removendo colunas consideradas desnecessárias para a modelagem, como identificadores internos, informações municipais, códigos de provas, respostas individuais e gabaritos.
 
+Essa remoção antecipada reduz a dimensionalidade da base e o consumo de memória durante o processamento.
 
---------------------------------------------------------------------------------
-7. ESTATÍSTICA DESCRITIVA: O QUARTIL SUPERIOR E A CRIAÇÃO DO ALVO (TARGET)
---------------------------------------------------------------------------------
-- Função no código: `criar_coluna_classe()`
-- Conceito Teórico:
-  - O **Quartil (Q3 ou percentil 75)** é uma medida separatista de estatística 
-    descritiva que divide uma amostra ordenada em quatro partes iguais, indicando 
-    o limiar em que 75% dos indivíduos possuem valores inferiores ou iguais a ele.
-  - No contexto de classificação binária supervisionada, utilizou-se este 
-    limiar para binarizar o alvo: alunos com desempenho acima do quartil 
-    superior recebem a classe `1` (desempenho de destaque), enquanto os demais 
-    recebem a classe `0`.
+Observação metodológica: no pipeline principal atual, os arquivos de resultados de 2024 e 2025 não são utilizados para classificação. O fluxo dessas edições utiliza exclusivamente a base de participantes para a análise de Covariate Drift.
 
+---
 
---------------------------------------------------------------------------------
-8. EXTRAÇÃO E CONSOLIDAÇÃO DA BASE ÚNICA DE ANÁLISE EXPLORATÓRIA (EDA)
---------------------------------------------------------------------------------
-- Funções no código: `extrair_recorte_eda()` e `consolidar_base_eda()`
-- Fundamentação Teórica:
-  Antes da modelagem preditiva, a análise exploratória temporal (2019–2025) 
-  demanda uma visão unificada do perfil dos participantes e do desempenho ao 
-  longo dos anos. A extração reúne `ANO_ENEM`, `Nota`, `Classe` e variáveis 
-  socioeconômicas/demográficas (com mapeamento legível de categorias como 
-  tipo de escola e raça/cor quando aplicável). Na consolidação, os recortes 
-  anuais são concatenados e salvos em `base_eda_enem_2019_2025.csv` com 
-  liberação explícita de memória (`gc.collect()`) e sem cópias redundantes, 
-  evitando estouro de RAM em bases de dezenas de milhões de registros.
+## 2. ENGENHARIA TEMPORAL: IDENTIFICAÇÃO DO ANO DO EXAME
 
+Função no código: `adicionar_coluna_ano(df, ano)`
 
---------------------------------------------------------------------------------
-9. SEPARAÇÃO E CONSOLIDAÇÃO MULTIANUAL FINAL (X, Y E CSV CONSOLIDADO)
---------------------------------------------------------------------------------
-- Funções no código: `separar_features_e_target()` e lógica de agregação do `main.py`
-- Fundamentação Teórica:
-  A etapa final separa a matriz de variáveis preditoras (`X`) do vetor alvo 
-  (`y`) ano a ano. Em seguida, os conjuntos de todos os anos (2019 a 2025) são 
-  concatenados em um grande bloco unificado de dados tabulares limpos, gerando 
-  os arquivos consolidados finais em formato CSV (`X_enem_2019_2025.csv` e 
-  `y_enem_2019_2025.csv`), totalmente preparados para as etapas subsequentes de 
-  análise exploratória e treinamento dos algoritmos de Machine Learning.
-================================================================================
+Fundamentação Teórica:
+
+Ao trabalhar com dados provenientes de diferentes edições do ENEM, é necessário preservar a identificação temporal de cada participante.
+
+A função adiciona explicitamente a coluna `ANO_ENEM`, preenchida com o ano correspondente ao conjunto de dados processado.
+
+Essa variável permite identificar a origem temporal de cada registro após a consolidação das bases anuais.
+
+Além de auxiliar na organização dos dados, a informação temporal é fundamental para análises longitudinais e estudos de mudanças na distribuição das características socioeconômicas dos participantes.
+
+---
+
+## 3. TRANSFORMAÇÃO DE VARIÁVEIS SOCIOECONÔMICAS
+
+Funções no código:
+- `ajustar_escolaridade_pais(df)`
+- `ajustar_renda_familia(df)`
+
+Fundamentação Teórica:
+
+Os questionários socioeconômicos do ENEM apresentam variáveis categóricas que representam diferentes condições familiares e sociais.
+
+Para reduzir a fragmentação das categorias e facilitar a interpretação dos dados, foram implementadas transformações específicas.
+
+Escolaridade dos pais (Q001 e Q002):
+
+As respostas originais são agrupadas em cinco categorias:
+
+- A, B e C: Fundamental incompleto.
+- D: Fundamental completo.
+- E: Ensino médio.
+- F e G: Ensino superior.
+- H: Não sabe.
+
+Respostas não contempladas no agrupamento recebem a categoria `Desconhecido`.
+
+Renda familiar (Q006):
+
+As categorias originais são agrupadas em cinco faixas ordenadas, representadas pelas letras A até E:
+
+- A: Categoria original Q.
+- B: Categorias N, O e P.
+- C: Categorias I, J, K, L e M.
+- D: Categorias E, F, G e H.
+- E: Categorias A, B, C e D.
+
+A transformação busca reduzir a quantidade de categorias e produzir uma representação mais compacta das condições socioeconômicas.
+
+---
+
+## 4. EXTRAÇÃO DA BASE SOCIOECONÔMICA PARA COVARIATE DRIFT (E1)
+
+Funções no código:
+- `extrair_recorte_socioeconomico_drift(df, ano)`
+- `consolidar_csv_em_streaming()`
+
+Fundamentação Teórica:
+
+Uma das etapas incorporadas à versão atual do projeto é a preparação de uma base específica para investigar Covariate Drift.
+
+O Covariate Drift ocorre quando a distribuição das variáveis preditoras sofre alterações ao longo do tempo.
+
+No contexto do ENEM, essa análise permite investigar se o perfil socioeconômico e demográfico dos participantes apresentou mudanças entre as edições do exame.
+
+Para essa finalidade, foi criada uma seleção específica de variáveis:
+
+- `ANO_ENEM`: ano de realização do exame.
+- `Q006`: faixa de renda familiar.
+- `TP_COR_RACA`: cor ou raça.
+- `TP_SEXO`: sexo do participante.
+- `TP_FAIXA_ETARIA`: faixa etária.
+- `Q001`: escolaridade do pai.
+- `Q002`: escolaridade da mãe.
+- `Q024`: quantidade de computadores no domicílio.
+- `Q025`: acesso à internet.
+- `TP_ESCOLA`: tipo de escola frequentada.
+
+A função seleciona somente as colunas disponíveis na base anual, evitando dependência de variáveis inexistentes em determinadas edições.
+
+Um aspecto metodológico importante é que essa extração acontece antes da aplicação dos encoders numéricos no fluxo de 2020 a 2023.
+
+Dessa forma, as categorias permanecem legíveis, facilitando a interpretação dos resultados e a comparação das distribuições entre os anos.
+
+Tratamento dos rótulos:
+
+Foram implementados dicionários de mapeamento para três variáveis:
+
+- `TP_ESCOLA`: identificação de escola pública, privada ou ausência de resposta.
+- `TP_COR_RACA`: identificação das categorias de cor ou raça.
+- `TP_FAIXA_ETARIA`: conversão dos códigos numéricos em faixas etárias descritivas.
+
+Essas conversões permitem que a base destinada à análise de drift preserve informações semanticamente interpretáveis.
+
+Diferença entre os fluxos anuais:
+
+- 2020–2023: o recorte socioeconômico é extraído da base completa após os ajustes de escolaridade e renda.
+- 2024–2025: o recorte é extraído diretamente da base de participantes, após os mesmos ajustes.
+
+O resultado é consolidado no arquivo:
+
+`base_socioeconomica_drift_2020_2025.csv`
+
+---
+
+## 5. CODIFICAÇÃO GLOBAL DE VARIÁVEIS NOMINAIS (LABEL ENCODER)
+
+Função no código: `aplicar_label_encoder_global(df)`
+
+Fundamentação Teórica:
+
+Algoritmos de Machine Learning geralmente necessitam de representações numéricas para processar variáveis categóricas.
+
+O Label Encoding transforma categorias nominais em valores inteiros, permitindo sua utilização nos algoritmos.
+
+No projeto, esse procedimento é aplicado às seguintes variáveis:
+
+- `TP_SEXO`
+- `SG_UF_ESC`
+- `SG_UF_PROVA`
+- `Q018`
+- `Q020`
+- `Q021`
+- `Q023`
+- `Q025`
+
+Para manter a consistência dos mapeamentos entre os anos processados, foi implementado um mecanismo de persistência utilizando a biblioteca `joblib`.
+
+Os encoders são armazenados no arquivo:
+
+`encoders/label_encoders.joblib`
+
+Na primeira execução, os encoders são ajustados com as categorias encontradas nos dados disponíveis. Nas execuções posteriores, os objetos persistidos são reutilizados.
+
+O tratamento de categorias desconhecidas também foi considerado. Quando uma categoria não pertence ao conjunto de classes previamente armazenado, ela é direcionada para a representação `NA`, evitando que novas categorias sejam utilizadas diretamente sem um mapeamento correspondente.
+
+Essa estratégia busca preservar a compatibilidade estrutural entre as bases anuais.
+
+---
+
+## 6. CODIFICAÇÃO GLOBAL DE VARIÁVEIS ORDINAIS (ORDINAL ENCODER)
+
+Função no código: `aplicar_ordinal_encoder_global(df)`
+
+Fundamentação Teórica:
+
+Diferentemente das variáveis nominais, as variáveis ordinais apresentam categorias que possuem uma relação de ordenação.
+
+No projeto, são consideradas ordinais as seguintes variáveis:
+
+- `Q001`, `Q002`, `Q003`, `Q004`;
+- `Q006`, `Q007`, `Q008`, `Q009`, `Q010`, `Q011`, `Q012`, `Q013`, `Q014`, `Q015`, `Q016`, `Q017`;
+- `Q019`, `Q022`, `Q024`.
+
+A função utiliza o `OrdinalEncoder`, da biblioteca Scikit-learn, para transformar as categorias em representações numéricas.
+
+O objeto responsável pela codificação é persistido em:
+
+`encoders/ordinal_encoder.joblib`
+
+Na primeira execução, o encoder é ajustado (*fit*) sobre as categorias presentes nas colunas processadas.
+
+Nas execuções seguintes, o objeto salvo é carregado e utilizado para transformar os dados, buscando manter a consistência dos mapeamentos.
+
+O encoder também é configurado para representar categorias desconhecidas pelo valor `-1` durante seu ajuste inicial.
+
+---
+
+## 7. ENGENHARIA DE ATRIBUTOS: CÁLCULO DA MÉDIA DAS PROVAS
+
+Funções no código:
+- `processar_media_e_remover_notas(df)`
+- `extrair_nota_continua_ano(ano)`
+
+Fundamentação Teórica:
+
+Para representar o desempenho dos participantes em um único indicador contínuo, foi desenvolvida uma etapa de engenharia de atributos responsável pelo cálculo da média das quatro provas objetivas do ENEM.
+
+São utilizadas as seguintes variáveis:
+
+- `NU_NOTA_CN`: Ciências da Natureza.
+- `NU_NOTA_CH`: Ciências Humanas.
+- `NU_NOTA_LC`: Linguagens e Códigos.
+- `NU_NOTA_MT`: Matemática.
+
+A média aritmética é calculada por meio da função `mean()` do Pandas, considerando as notas disponíveis em cada registro.
+
+O resultado é armazenado na variável `Nota`.
+
+Para otimizar o consumo de memória, as colunas de notas são convertidas para o tipo `float32`.
+
+Após o cálculo, as quatro notas individuais são removidas da base.
+
+Essa remoção é importante para evitar vazamento de informações (*data leakage*) na etapa de classificação, uma vez que o objetivo é investigar a relação entre as características socioeconômicas e o desempenho dos participantes, e não utilizar diretamente as notas individuais como variáveis preditoras.
+
+A função `extrair_nota_continua_ano()` também permite extrair a média das provas de um ano específico, utilizando a base completa em 2020–2023 e a base de resultados em 2024–2025.
+
+Essa função auxiliar não é chamada pelo pipeline principal de classificação atualmente.
+
+---
+
+## 8. ESTATÍSTICA DESCRITIVA: QUARTIL SUPERIOR E CRIAÇÃO DA VARIÁVEL TARGET
+
+Função no código: `criar_coluna_classe(df)`
+
+Fundamentação Teórica:
+
+Para transformar o desempenho contínuo em um problema de classificação supervisionada, foi implementada uma estratégia de categorização baseada no terceiro quartil (Q3), correspondente ao percentil 75.
+
+O terceiro quartil representa o valor que delimita os 25% superiores de uma distribuição ordenada.
+
+No projeto, o quartil superior é calculado individualmente para cada conjunto anual, utilizando a variável `Nota`.
+
+A partir desse limiar, é criada a variável `Classe`, que representa o desempenho do participante:
+
+- Classe 1: participantes com nota superior ao terceiro quartil do respectivo ano.
+- Classe 0: participantes com nota menor ou igual ao terceiro quartil do respectivo ano.
+
+Essa abordagem transforma o problema em uma classificação binária supervisionada.
+
+O cálculo anual do quartil permite utilizar um critério relativo ao desempenho dos participantes em cada edição do exame, considerando possíveis diferenças na distribuição das notas entre os anos.
+
+---
+
+## 9. SEPARAÇÃO DAS VARIÁVEIS PREDITORAS (X) E DA VARIÁVEL TARGET (Y)
+
+Função no código: `separar_features_e_target(df)`
+
+Fundamentação Teórica:
+
+Após a preparação dos dados e a criação da variável de classificação, é necessário separar as informações utilizadas como entrada do modelo da variável que ele deverá aprender a prever.
+
+A matriz de atributos preditores, representada por `X`, contém as características socioeconômicas e demográficas dos participantes, incluindo a identificação do ano do exame.
+
+A variável `y` representa o alvo supervisionado, armazenado na coluna `Classe`.
+
+Antes da separação, a coluna `Nota` é removida da base, evitando que o desempenho numérico original seja utilizado diretamente como atributo preditor.
+
+Em seguida:
+
+- A coluna `Classe` é copiada para a variável `y`.
+- A coluna `Classe` é removida de `X`.
+
+O resultado são dois conjuntos independentes:
+
+- `X_classificacao_2020_2023.csv`: variáveis preditoras.
+- `y_classificacao_2020_2023.csv`: variável alvo.
+
+Esses arquivos constituem a entrada para as etapas posteriores de análise, treinamento e avaliação dos modelos de Machine Learning.
+
+---
+
+## 10. CONSOLIDAÇÃO DAS BASES ANUAIS E OTIMIZAÇÃO DE MEMÓRIA
+
+Função no código: `consolidar_csv_em_streaming(lista_dfs, caminho_saida, descricao)`
+
+Fundamentação Teórica:
+
+Como o projeto trabalha com bases de grande volume, especialmente nos anos mais recentes, foi implementada uma função centralizada para consolidar os DataFrames anuais e exportar os resultados em formato CSV.
+
+A função recebe uma lista de DataFrames, concatena os conjuntos disponíveis utilizando `pd.concat()` e realiza a exportação dos dados.
+
+São utilizadas algumas estratégias para reduzir o consumo de memória:
+
+- Liberação da lista de DataFrames após a concatenação.
+- Utilização de `gc.collect()` para solicitar a coleta de objetos não utilizados.
+- Exclusão explícita do DataFrame consolidado após a gravação.
+- Utilização de tipos numéricos mais compactos, como `float32`, nas notas.
+
+Os arquivos são exportados utilizando separador `;` e codificação UTF-8.
+
+Ao final do processamento, são gerados três arquivos:
+
+1. `X_classificacao_2020_2023.csv`
+2. `y_classificacao_2020_2023.csv`
+3. `base_socioeconomica_drift_2020_2025.csv`
+
+Observação técnica: apesar do nome da função, a consolidação atual utiliza concatenação dos DataFrames em memória antes da gravação. Portanto, não se trata de uma escrita verdadeiramente incremental em streaming.
+
+---
+
+## 11. CONTROLE DE EXECUÇÃO E REUTILIZAÇÃO DAS BASES PROCESSADAS
+
+Funções no código:
+- `executar_preprocessing()`
+- `main(forcar_reprocessamento=False)`
+
+Fundamentação Teórica:
+
+Para evitar a repetição desnecessária de operações computacionalmente custosas, foi implementado um mecanismo de verificação dos arquivos processados.
+
+A função `main()` verifica a existência dos três arquivos consolidados esperados:
+
+- `X_classificacao_2020_2023.csv`
+- `y_classificacao_2020_2023.csv`
+- `base_socioeconomica_drift_2020_2025.csv`
+
+Caso todos estejam disponíveis e o parâmetro `forcar_reprocessamento` esteja definido como `False`, o pipeline ignora a execução do ETL.
+
+Caso algum arquivo esteja ausente, ou quando o parâmetro estiver definido como `True`, a função `executar_preprocessing()` é chamada para realizar novamente o processamento.
+
+O fluxo anual também possui tratamento de exceções para arquivos inexistentes e erros durante o processamento, permitindo registrar avisos e continuar a execução dos demais anos.
+
+Essa estratégia facilita o desenvolvimento incremental do projeto e reduz o tempo de execução quando as bases já foram processadas.
+
+---
+
+# RESUMO DO PIPELINE ATUAL
+
+O processamento atual pode ser representado por dois fluxos independentes:
+
+Fluxo A – Classificação supervisionada (2020–2023)
+
+1. Carregamento das bases anuais.
+2. Remoção de colunas irrelevantes.
+3. Inclusão da variável `ANO_ENEM`.
+4. Agrupamento das categorias de escolaridade e renda.
+5. Extração do recorte socioeconômico para drift.
+6. Aplicação do Label Encoder.
+7. Aplicação do Ordinal Encoder.
+8. Cálculo da média das quatro provas.
+9. Remoção das notas individuais.
+10. Cálculo do terceiro quartil anual.
+11. Criação da variável `Classe`.
+12. Separação de X e y.
+13. Consolidação dos arquivos de classificação.
+
+Fluxo B – Covariate Drift E1 (2020–2025)
+
+1. Carregamento das bases anuais.
+2. Inclusão da variável `ANO_ENEM`.
+3. Agrupamento das categorias de escolaridade e renda.
+4. Seleção das variáveis socioeconômicas e demográficas.
+5. Conversão de códigos numéricos em rótulos legíveis, quando aplicável.
+6. Consolidação dos recortes anuais.
+7. Geração da base `base_socioeconomica_drift_2020_2025.csv`.
+
+Resultado: o projeto passa a contar com uma base específica para classificação supervisionada e outra para investigação de mudanças na distribuição das características socioeconômicas e demográficas dos participantes entre 2020 e 2025.
